@@ -139,6 +139,20 @@ net_dict = {
         # refractory period of the neurons after a spike (in ms)
         "t_ref": 2.0,
     },
+    #(the first index corresponds to the targets
+    # and the second to the sources)
+    "eprop_fraction": np.array(
+        [# "L23E", "L23I", "L4E", "L4I", "L5E", "L5I", "L6E", "L6I"
+            [0.0,   0.0,    0.0,   0.0,   0.0,   0.0,   0.0,   0.0], #"L23E"
+            [0.0,   0.0,    0.0,   0.0,   0.0,   0.0,   0.0,   0.0], #"L23I"
+            [0.0,   0.0,    0.0,   0.0,   0.0,   0.0,   0.0,   0.0], #"L4E"
+            [0.0,   0.0,    0.0,   0.0,   0.0,   0.0,   0.0,   0.0], #"L4I" 
+            [0.0,   0.0,    0.0,   0.0,   0.1,   0.0,   0.0,   0.0], #"L5E"
+            [0.0,   0.0,    0.0,   0.0,   0.0,   0.0,   0.0,   0.0], #"L5I"
+            [0.0,   0.0,    0.0,   0.0,   0.0,   0.0,   0.0,   0.0], #"L6E"
+            [0.0,   0.0,    0.0,   0.0,   0.0,   0.0,   0.0,   0.0], #"L6I"
+        ] 
+    )
 }
 
 # derive matrix of mean PSPs,

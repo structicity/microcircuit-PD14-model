@@ -71,7 +71,7 @@ class Network:
                 if self.sim_dict["overwrite_files"]:
                     message += " Old data will be overwritten."
             else:
-                os.mkdir(self.data_path)
+                os.makedirs(self.data_path)
                 message = "  Directory has been created."
             print("Data will be written to: {}\n{}\n".format(self.data_path, message))
 
@@ -79,7 +79,7 @@ class Network:
         self.__derive_parameters()
 
         # initialize the NEST kernel
-        self.__setup_nest()
+        #self.__setup_nest()
 
     def create(self):
         """Creates all network nodes.
@@ -115,7 +115,7 @@ class Network:
         we induce it here explicitly by calling ``nest.Prepare()``.
 
         """
-        self.__connect_neuronal_populations()
+        self.__connect_neuronal_populations() # connection 3
 
         if len(self.sim_dict["rec_dev"]) > 0:
             self.__connect_recording_devices()
@@ -124,7 +124,7 @@ class Network:
         if self.stim_dict["dc_transient"]:
             self.__connect_dc_stim_input()
         if self.stim_dict["thalamic_input"]:
-            self.__connect_thalamic_stim_input()
+            self.__connect_thalamic_stim_input() # connection 1 and 2
 
         nest.Prepare()
         nest.Cleanup()
@@ -205,14 +205,14 @@ Storing simulation metadata to {self.sim_dict['data_path']}
             print("Interval to plot spikes: {} ms".format(raster_plot_interval))
             helpers.plot_raster(
                 self.data_path,
-                "spike_recorder",
+                "sr",
                 raster_plot_interval[0],
                 raster_plot_interval[1],
                 self.net_dict["N_scaling"],
             )
 
             print("Interval to compute firing rates: {} ms".format(firing_rates_interval))
-            helpers.firing_rates(self.data_path, "spike_recorder", firing_rates_interval[0], firing_rates_interval[1])
+            helpers.firing_rates(self.data_path, "sr", firing_rates_interval[0], firing_rates_interval[1])
             helpers.boxplot(self.data_path, self.net_dict["populations"])
 
     def __derive_parameters(self):
@@ -235,11 +235,20 @@ Storing simulation metadata to {self.sim_dict['data_path']}
         #self.ext_indegrees = np.round((self.net_dict["K_ext"])).astype(int) # why scale external inputs?
 
         # conversion from PSPs to PSCs
-        PSC_over_PSP = helpers.postsynaptic_potential_to_current(
-            self.net_dict["neuron_params"]["C_m"],
-            self.net_dict["neuron_params"]["tau_m"],
-            self.net_dict["neuron_params"]["tau_syn"],
-        )
+        if "iaf_psc_exp" in self.net_dict["neuron_model"]:
+            PSC_over_PSP = helpers.postsynaptic_potential_to_current(
+                self.net_dict["neuron_params"]["C_m"],
+                self.net_dict["neuron_params"]["tau_m"],
+                self.net_dict["neuron_params"]["tau_syn"],
+            )
+        elif "iaf_psc_delta" in self.net_dict["neuron_model"]:
+            PSC_over_PSP = helpers.postsynaptic_potential_to_current_delta(
+                self.net_dict["neuron_params"]["C_m"],
+                self.net_dict["neuron_params"]["tau_m"],
+            )
+        else:
+            raise ValueError(f"{self.net_dict['neuron_model']} not implemented")
+        
         PSC_matrix_mean = self.net_dict["PSP_matrix_mean"] * PSC_over_PSP
         PSC_ext = self.net_dict["PSP_exc_mean"] * PSC_over_PSP
 
@@ -250,25 +259,49 @@ Storing simulation metadata to {self.sim_dict['data_path']}
         elif self.net_dict["bg_input_type"] == "dc":
             #if nest.Rank() == 0: # default case should not raise a warning
                 #warnings.warn("DC input created to compensate missing Poisson input.\n")
-            DC_amp = helpers.dc_input_compensating_poisson(
-                self.net_dict["bg_rate"], self.net_dict["K_ext"], self.net_dict["neuron_params"]["tau_syn"], PSC_ext
-            )
+            if "iaf_psc_exp" in self.net_dict["neuron_model"]:
+                DC_amp = helpers.dc_input_compensating_poisson(
+                    self.net_dict["bg_rate"], self.net_dict["K_ext"], self.net_dict["neuron_params"]["tau_syn"], PSC_ext
+                )
+            elif "iaf_psc_delta" in self.net_dict["neuron_model"]:
+                DC_amp = helpers.dc_input_compensating_poisson_delta(
+                    self.net_dict["bg_rate"], self.net_dict["K_ext"], self.net_dict["neuron_params"]["C_m"], PSC_ext
+                )
+            else:
+                raise ValueError(f"{self.net_dict['neuron_model']} not implemented")
 
         # adjust weights and DC amplitude if the indegree is scaled
         if self.net_dict["K_scaling"] != 1:
-            PSC_matrix_mean, PSC_ext, DC_amp = helpers.adjust_weights_and_input_to_synapse_scaling(
-                self.net_dict["full_num_neurons"],
-                full_num_synapses,
-                self.net_dict["K_scaling"],
-                PSC_matrix_mean,
-                PSC_ext,
-                self.net_dict["neuron_params"]["tau_syn"],
-                self.net_dict["full_mean_rates"],
-                DC_amp,
-                self.net_dict["bg_input_type"],
-                self.net_dict["bg_rate"],
-                self.net_dict["K_ext"],
-            )
+            if "iaf_psc_exp" in self.net_dict["neuron_model"]:
+                PSC_matrix_mean, PSC_ext, DC_amp = helpers.adjust_weights_and_input_to_synapse_scaling(
+                    self.net_dict["full_num_neurons"],
+                    full_num_synapses,
+                    self.net_dict["K_scaling"],
+                    PSC_matrix_mean,
+                    PSC_ext,
+                    self.net_dict["neuron_params"]["tau_syn"],
+                    self.net_dict["full_mean_rates"],
+                    DC_amp,
+                    self.net_dict["bg_input_type"],
+                    self.net_dict["bg_rate"],
+                    self.net_dict["K_ext"],
+                )
+            elif "iaf_psc_delta" in self.net_dict["neuron_model"]:
+                PSC_matrix_mean, PSC_ext, DC_amp = helpers.adjust_weights_and_input_to_synapse_scaling_delta(
+                    self.net_dict["full_num_neurons"],
+                    full_num_synapses,
+                    self.net_dict["K_scaling"],
+                    PSC_matrix_mean,
+                    PSC_ext,
+                    self.net_dict["neuron_params"]["C_m"],
+                    self.net_dict["full_mean_rates"],
+                    DC_amp,
+                    self.net_dict["bg_input_type"],
+                    self.net_dict["bg_rate"],
+                    self.net_dict["K_ext"],
+                )
+            else:
+                raise ValueError(f"{self.net_dict['neuron_model']} not implemented")
 
             # check if all populations are supra-threshold with the changed DC input
             if self.net_dict["bg_input_type"] == "dc":
@@ -309,7 +342,7 @@ Storing simulation metadata to {self.sim_dict['data_path']}
                 message += "\n  Weights and DC input are adjusted to compensate.\n"
             print(message)
 
-    def __setup_nest(self):
+    def setup_nest(self):
         """Initializes the NEST kernel.
 
         Reset the NEST kernel and pass parameters to it.
@@ -344,16 +377,42 @@ Storing simulation metadata to {self.sim_dict['data_path']}
         self.pops = []
         for i in np.arange(self.num_pops):
             population = nest.Create(self.net_dict["neuron_model"], self.num_neurons[i])
-
-            population.set(
-                tau_syn_ex=self.net_dict["neuron_params"]["tau_syn"],
-                tau_syn_in=self.net_dict["neuron_params"]["tau_syn"],
-                E_L=self.net_dict["neuron_params"]["E_L"],
-                V_th=self.net_dict["neuron_params"]["V_th"],
-                V_reset=self.net_dict["neuron_params"]["V_reset"],
-                t_ref=self.net_dict["neuron_params"]["t_ref"],
-                I_e=self.DC_amp[i],
-            )
+            if "iaf_psc_exp" in self.net_dict["neuron_model"]:
+                population.set(
+                    E_L=self.net_dict["neuron_params"]["E_L"],
+                    C_m=self.net_dict["neuron_params"]["C_m"],
+                    tau_m=self.net_dict["neuron_params"]["tau_m"],
+                    V_th=self.net_dict["neuron_params"]["V_th"],
+                    V_reset=self.net_dict["neuron_params"]["V_reset"],
+                    t_ref=self.net_dict["neuron_params"]["t_ref"],
+                    tau_syn_ex=self.net_dict["neuron_params"]["tau_syn"],
+                    tau_syn_in=self.net_dict["neuron_params"]["tau_syn"],
+                    I_e=self.DC_amp[i],
+                )
+            elif "iaf_psc_delta" in self.net_dict["neuron_model"]:
+                population.set(
+                    E_L=self.net_dict["neuron_params"]["E_L"],
+                    C_m=self.net_dict["neuron_params"]["C_m"],
+                    tau_m=self.net_dict["neuron_params"]["tau_m"],
+                    V_th=self.net_dict["neuron_params"]["V_th"],
+                    V_reset=self.net_dict["neuron_params"]["V_reset"],
+                    t_ref=self.net_dict["neuron_params"]["t_ref"],
+                    I_e=self.DC_amp[i],
+                )
+            else:
+                raise ValueError(f"{self.net_dict['neuron_model']} not implemented")
+            
+            if "eprop" in self.net_dict["neuron_model"]:
+                population.set(
+                    beta=self.net_dict["neuron_params"]["beta"],
+                    c_reg=self.net_dict["neuron_params"]["c_reg"],
+                    eprop_isi_trace_cutoff=self.net_dict["neuron_params"]["eprop_isi_trace_cutoff"],
+                    f_target=self.net_dict["neuron_params"]["f_target"],
+                    gamma=self.net_dict["neuron_params"]["gamma"],
+                    kappa=self.net_dict["neuron_params"]["kappa"],
+                    kappa_reg=self.net_dict["neuron_params"]["kappa_reg"],
+                    surrogate_gradient_function=self.net_dict["neuron_params"]["surrogate_gradient_function"],
+                )
 
             if self.net_dict["V0_type"] == "optimized":
                 population.set(
@@ -393,17 +452,20 @@ Storing simulation metadata to {self.sim_dict['data_path']}
         if "spike_recorder" in self.sim_dict["rec_dev"]:
             if nest.Rank() == 0:
                 print("  Creating spike recorders.")
-            sd_dict = {"record_to": "ascii", "label": os.path.join(self.data_path, "spike_recorder")}
+            sd_dict = {"record_to": "ascii", "label": os.path.join(self.data_path, "sr_rec")}
             self.spike_recorders = nest.Create("spike_recorder", n=self.num_pops, params=sd_dict)
 
         if "voltmeter" in self.sim_dict["rec_dev"]:
             if nest.Rank() == 0:
                 print("  Creating voltmeters.")
+            record_from = ["V_m"]
+            if "eprop" in self.net_dict["neuron_model"]:
+                record_from += ["surrogate_gradient", "learning_signal"]
             vm_dict = {
                 "interval": self.sim_dict["rec_V_int"],
                 "record_to": "ascii",
-                "record_from": ["V_m"],
-                "label": os.path.join(self.data_path, "voltmeter"),
+                "record_from": record_from,
+                "label": os.path.join(self.data_path, "mm_rec"),
             }
             self.voltmeters = nest.Create("voltmeter", n=self.num_pops, params=vm_dict)
 
@@ -443,12 +505,12 @@ Storing simulation metadata to {self.sim_dict['data_path']}
 
         self.thalamic_population = nest.Create("parrot_neuron", n=self.stim_dict["num_th_neurons"])
 
-        self.poisson_th = nest.Create("poisson_generator")
+        """self.poisson_th = nest.Create("poisson_generator")
         self.poisson_th.set(
             rate=self.stim_dict["th_rate"],
             start=self.stim_dict["th_start"],
             stop=(self.stim_dict["th_start"] + self.stim_dict["th_duration"]),
-        )
+        )"""
 
     def __create_dc_stim_input(self):
         """Creates DC generators for external stimulation if specified
@@ -473,7 +535,7 @@ Storing simulation metadata to {self.sim_dict['data_path']}
         """Creates the recurrent connections between neuronal populations."""
         if nest.Rank() == 0:
             print("Connecting neuronal populations recurrently.")
-
+        # Connection 3
         for i, target_pop in enumerate(self.pops):
             for j, source_pop in enumerate(self.pops):
 
@@ -495,7 +557,13 @@ Storing simulation metadata to {self.sim_dict['data_path']}
 
                 
                 if self.num_synapses[i][j] >= 0.0:
-                    conn_dict_rec = {"rule": "fixed_total_number", "N": self.num_synapses[i][j]}
+                    eprop_fraction = self.net_dict["eprop_fraction"][i][j]
+
+                    num_syn = np.round((1-eprop_fraction) * self.num_synapses[i][j]).astype(int)
+                    num_syn_eprop = np.round(eprop_fraction * self.num_synapses[i][j]).astype(int)
+
+                    conn_dict_rec_static = {"rule": "fixed_total_number", "N": num_syn}
+                    conn_dict_rec_eprop = {"rule": "fixed_total_number", "N": num_syn_eprop}
 
                     if self.weight_matrix_mean[i][j] < 0:
                         w_min = -np.inf
@@ -505,7 +573,6 @@ Storing simulation metadata to {self.sim_dict['data_path']}
                         w_max = np.inf
 
                     syn_dict = {
-                        "synapse_model": "static_synapse",
                         "weight": nest.math.redraw(
                             nest.random.normal(
                                 mean=self.weight_matrix_mean[i][j],
@@ -516,7 +583,14 @@ Storing simulation metadata to {self.sim_dict['data_path']}
                         ),
                         "delay": delay,
                     }
-                    nest.Connect(source_pop, target_pop, conn_spec=conn_dict_rec, syn_spec=syn_dict)
+                    
+                    syn_dict_static = {**syn_dict, "synapse_model": "static_synapse"}
+                    syn_dict_eprop = {**syn_dict, "synapse_model": "eprop_synapse", "delay": nest.resolution} #! Hard coded
+
+                    if eprop_fraction < 1:
+                        nest.Connect(source_pop, target_pop, conn_spec=conn_dict_rec_static, syn_spec=syn_dict_static)
+                    if eprop_fraction > 0:
+                        nest.Connect(source_pop, target_pop, conn_spec=conn_dict_rec_eprop, syn_spec=syn_dict_eprop)
 
     def __connect_recording_devices(self):
         """Connects the recording devices to the microcircuit."""
@@ -550,10 +624,10 @@ Storing simulation metadata to {self.sim_dict['data_path']}
         if nest.Rank() == 0:
             print("Connecting thalamic input.")
 
-        # connect Poisson input to thalamic population
-        nest.Connect(self.poisson_th, self.thalamic_population)
+        # connect Poisson input to thalamic population (Connection 1)
+        nest.Connect(self.poisson_th, self.thalamic_population, conn_spec={"rule": "one_to_one"}) #(gen_spk_in, nrns_in) #TODO change from all_to_all to be one_to_one
 
-        # connect thalamic population to neuronal populations
+        # connect thalamic population to neuronal populations (Connection 2)
         for i, target_pop in enumerate(self.pops):
             conn_dict_th = {"rule": "fixed_total_number", "N": self.num_th_synapses[i]}
 

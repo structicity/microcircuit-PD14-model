@@ -30,6 +30,7 @@ microcircuit.
 """
 
 import os
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -119,6 +120,12 @@ def postsynaptic_potential_to_current(C_m, tau_m, tau_syn):
     PSC_over_PSP = 1.0 / (pre * (frac**tau_m - frac**tau_syn))
     return PSC_over_PSP
 
+def postsynaptic_potential_to_current_delta(C_m, tau_m):
+    r"""Computes a factor to convert postsynaptic potentials to currents
+    for delta synapses.
+    """
+    PSC_over_PSP = 1
+    return PSC_over_PSP
 
 def dc_input_compensating_poisson(bg_rate, K_ext, tau_syn, PSC_ext):
     """Computes DC input if no Poisson input is provided to the microcircuit.
@@ -142,6 +149,27 @@ def dc_input_compensating_poisson(bg_rate, K_ext, tau_syn, PSC_ext):
     DC = bg_rate * K_ext * PSC_ext * tau_syn * 0.001
     return DC
 
+def dc_input_compensating_poisson_delta(bg_rate, K_ext, C_m, PSC_ext):
+    """Computes DC input if no Poisson input is provided to the microcircuit.
+
+    Parameters
+    ----------
+    bg_rate
+        Rate of external Poisson generators (in spikes/s).
+    K_ext
+        External indegrees.
+    C_m
+        Membrane capacitance (in pF).
+    PSC_ext
+        Weight of external delta connections (in mV).
+
+    Returns
+    -------
+    DC
+        DC input (in pA) which compensates lacking Poisson input.
+    """
+    DC = bg_rate * K_ext * PSC_ext * C_m * 0.001
+    return DC
 
 def adjust_weights_and_input_to_synapse_scaling(
     full_num_neurons,
@@ -218,6 +246,78 @@ def adjust_weights_and_input_to_synapse_scaling(
     return PSC_matrix_new, PSC_ext_new, DC_amp_new
 
 
+def adjust_weights_and_input_to_synapse_scaling_delta(
+    full_num_neurons,
+    full_num_synapses,
+    K_scaling,
+    mean_PSP_matrix,
+    PSP_ext,
+    C_m,
+    full_mean_rates,
+    DC_amp,
+    bg_input_type,
+    bg_rate,
+    K_ext,
+):
+    """Adjusts PSP weights and external input to scaling of indegrees for
+    ``iaf_psc_delta``-type neurons.
+
+    For delta synapses, NEST interprets synaptic weights as instantaneous
+    membrane jumps (in mV). To preserve input statistics under indegree scaling,
+    PSP weights are scaled by ``1/sqrt(K_scaling)`` and DC compensation is added
+    in current units (pA) via the conversion factor ``C_m``.
+
+    Parameters
+    ----------
+    full_num_neurons
+        Total numbers of neurons.
+    full_num_synapses
+        Total numbers of synapses.
+    K_scaling
+        Scaling factor for indegrees.
+    mean_PSP_matrix
+        Weight matrix in mV (voltage jump amplitudes).
+    PSP_ext
+        External weight in mV (voltage jump amplitude).
+    C_m
+        Membrane capacitance (in pF).
+    full_mean_rates
+        Firing rates of the full network (in spikes/s).
+    DC_amp
+        DC input current (in pA).
+    bg_input_type
+        Type of background input, either "poisson" or "dc".
+    bg_rate
+        Firing rate of Poisson generators (in spikes/s).
+    K_ext
+        External indegrees.
+
+    Returns
+    -------
+    PSP_matrix_new
+        Adjusted weight matrix (in mV).
+    PSP_ext_new
+        Adjusted external weight (in mV).
+    DC_amp_new
+        Adjusted DC input (in pA).
+
+    """
+    PSP_matrix_new = mean_PSP_matrix / np.sqrt(K_scaling)
+    PSP_ext_new = PSP_ext / np.sqrt(K_scaling)
+
+    # Recurrent input of full network in voltage-jump units (mV * spikes/s).
+    indegree_matrix = full_num_synapses / full_num_neurons[:, np.newaxis]
+    input_rec = np.sum(mean_PSP_matrix * indegree_matrix * full_mean_rates, axis=1)
+
+    # Convert mean voltage-drive compensation to current via C_m.
+    DC_amp_new = DC_amp + 0.001 * C_m * (1.0 - np.sqrt(K_scaling)) * input_rec
+
+    if bg_input_type == "poisson":
+        input_ext = PSP_ext * K_ext * bg_rate
+        DC_amp_new += 0.001 * C_m * (1.0 - np.sqrt(K_scaling)) * input_ext
+
+    return PSP_matrix_new, PSP_ext_new, DC_amp_new
+
 def compute_rheo_base_current(V_th, E_L, C_m, tau_m):
     """Computes the rheobase current for a given threshold voltage, resting potential, membrane capacitance, and membrane time constant.
 
@@ -266,9 +366,8 @@ def plot_raster(path, name, begin, end, N_scaling):
     None
 
     """
-
-    fig_size = (4, 3)  ## figure size (inch)
-    ms = 1  ## marker size
+    fig_size = (4,3) ## figure size (inch)
+    ms = 1           ## marker size
     alpha = 1
     ylabels = ["L2/3", "L4", "L5", "L6"]
     color_list = np.tile(["#595289", "#af143c"], 4)
@@ -298,7 +397,7 @@ def plot_raster(path, name, begin, end, N_scaling):
     rcParams["legend.framealpha"] = 1.0
     rcParams["legend.edgecolor"] = "k"
 
-    plt.figure(1)
+    plt.figure()
     plt.clf()
 
     stp = 1
@@ -429,7 +528,7 @@ def boxplot(path, populations):
     rcParams["legend.framealpha"] = 1.0
     rcParams["legend.edgecolor"] = "k"
 
-    plt.figure(1)
+    plt.figure()
     plt.clf()
 
     bp = plt.boxplot(
