@@ -139,6 +139,9 @@ net_dict = {
         # refractory period of the neurons after a spike (in ms)
         "t_ref": 2.0,
     },
+    # synapse model of the recurrent e-prop synapses
+    "eprop_synapse_model": "eprop_synapse",
+    # fraction of the recurrent synapses that are e-prop synapses
     #(the first index corresponds to the targets
     # and the second to the sources)
     "eprop_fraction": np.array(
