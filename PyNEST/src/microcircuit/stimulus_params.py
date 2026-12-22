@@ -53,6 +53,8 @@ default_stim_dict = {
     "delay_th_mean": 1.5,
     # relative standard deviation of the thalamic delay (in ms)
     "delay_th_rel_std": 0.5,
+    # synapse model of the thalamic e-prop synapses
+    "eprop_synapse_model_th": "eprop_synapse",
     # fraction of the thalamic synapses onto each population that are e-prop synapses, the rest are static
     # (same order as in 'populations' in 'net_dict')
     "eprop_fraction_th": np.array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),

@@ -610,7 +610,8 @@ Storing simulation metadata to {self.sim_dict['data_path']}
                     }
                     
                     syn_dict_static = {**syn_dict, "synapse_model": "static_synapse"}
-                    syn_dict_eprop = {**syn_dict, "synapse_model": "eprop_synapse", "delay": nest.resolution} #! Hard coded
+                    # e-prop synapses need a delay of one time step
+                    syn_dict_eprop = {**syn_dict, "synapse_model": self.net_dict["eprop_synapse_model"], "delay": nest.resolution}
 
                     if eprop_fraction < 1:
                         nest.Connect(source_pop, target_pop, conn_spec=conn_dict_rec_static, syn_spec=syn_dict_static)
@@ -679,7 +680,8 @@ Storing simulation metadata to {self.sim_dict['data_path']}
                 ),
             }
 
-            syn_dict_th_eprop = {**syn_dict_th, "synapse_model": "eprop_synapse", "delay": nest.resolution} #! Hard coded
+            # e-prop synapses need a delay of one time step
+            syn_dict_th_eprop = {**syn_dict_th, "synapse_model": self.stim_dict["eprop_synapse_model_th"], "delay": nest.resolution}
 
             if eprop_fraction_th < 1:
                 nest.Connect(self.thalamic_population, target_pop, conn_spec=conn_dict_th, syn_spec=syn_dict_th)
