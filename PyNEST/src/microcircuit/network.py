@@ -326,6 +326,8 @@ Storing simulation metadata to {self.sim_dict['data_path']}
         self.weight_matrix_mean = PSC_matrix_mean
         self.weight_ext = PSC_ext
         self.DC_amp = DC_amp
+        # synapse model of the recurrent e-prop synapses from each population
+        self.eprop_synapse_models = np.broadcast_to(self.net_dict["eprop_synapse_model"], self.num_pops).tolist()
         
         # thalamic input
         if self.stim_dict["thalamic_input"]:
@@ -622,7 +624,7 @@ Storing simulation metadata to {self.sim_dict['data_path']}
                     
                     syn_dict_static = {**syn_dict, "synapse_model": "static_synapse"}
                     # e-prop synapses need a delay of one time step
-                    syn_dict_eprop = {**syn_dict, "synapse_model": self.net_dict["eprop_synapse_model"], "delay": nest.resolution}
+                    syn_dict_eprop = {**syn_dict, "synapse_model": self.eprop_synapse_models[j], "delay": nest.resolution}
 
                     if eprop_fraction < 1:
                         nest.Connect(source_pop, target_pop, conn_spec=conn_dict_rec_static, syn_spec=syn_dict_static)
